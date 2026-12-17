@@ -295,8 +295,7 @@
       .ob,
       .gb,
       .b,
-      .c,
-      .eye {
+      .c {
         min-height: 36px;
         padding: 7px 14px;
         border: 1px solid var(--edge);
@@ -1668,14 +1667,6 @@
         color: var(--danger);
         font-size: 12px;
       }
-      .iw {
-        display: flex;
-        gap: 8px;
-      }
-      .eye {
-        flex: 0 0 auto;
-        border-radius: 10px;
-      }
       .tw {
         position: fixed;
         top: 20px;
@@ -1881,6 +1872,8 @@
           max-height: 480px;
         }
         .dev-cmd {
+          /* 单栏布局先显示开发者工具，透传设置和日志排在命令面板之后。 */
+          grid-row: 1;
           overflow: visible;
         }
         .dev-cmd-body {
@@ -2106,8 +2099,7 @@
         .mini,
         .ob,
         .gb,
-        .b,
-        .eye {
+        .b {
           min-height: 38px;
           padding: 8px 16px;
           font-size: 14px;
@@ -2353,9 +2345,6 @@
         .dev-cmd-body > .stitle {
           padding-top: 14px;
           font-size: 14px !important;
-        }
-        .dev-cmd-head #adminLoginBtn {
-          font-size: 13px !important;
         }
         .admin-test .note {
           font-size: 14px;
@@ -2632,69 +2621,13 @@
           <section class="dev-cmd" aria-label="USB命令">
             <div class="dev-cmd-head">
               <div class="dtit"><svg class="ui-icon " viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5m-18 5 9 5 9-5"/></svg>USB 命令</div>
-              <div style="display: flex; align-items: center; gap: 8px">
-                <div id="adminStateText" class="note ok" style="display: none">
-                  管理员已授权
-                </div>
-                <button
-                  id="adminLoginBtn"
-                  class="b ghost"
-                  type="button"
-                  style="padding: 6px 8px; font-size: 11px"
-                >
-                  管理员登录
-                </button>
-              </div>
+              <div class="note">AA BB · CRC8-CCITT</div>
             </div>
             <div class="dev-cmd-body">
-              <div class="note">AA BB · CRC8-CCITT</div>
-              <div class="cg two">
-                <button id="cmdGetAckBtn" class="b ghost" type="button">GET_ACK</button
-                ><button id="cmdGetInfoBtn" class="b ghost" type="button">
-                  GET_INFO
-                </button>
-              </div>
-              <button id="cmdGetCellModelBtn" class="b ghost full" type="button">读取电芯型号</button>
               <div class="stitle" style="font-size: 12px; color: var(--text)">
-                读取数据
+                开发者工具
               </div>
-              <div id="getDataTypeGrid" class="cg" role="group" aria-label="读取数据"></div>
-              <div id="getCellVoltageIndexRow" hidden>
-                <label for="getCellVoltageIndex">电芯编号</label>
-                <select id="getCellVoltageIndex" class="f"></select>
-              </div>
-              <button id="sendGetDataBtn" class="b full" type="button">
-                发送 GET_DATA
-              </button>
-              <div class="stitle" style="font-size: 12px; color: var(--text)">
-                设备时间
-              </div>
-              <div id="rtcFormatGrid" class="cg two"></div>
-              <div class="cg two">
-                <button id="sendGetRtcBtn" class="b ghost" type="button">
-                  发送 GET_RTC</button
-                ><button id="sendSetRtcBtn" class="b ghost" type="button">
-                  发送 SET_RTC
-                </button>
-              </div>
-              <div id="setRtcNote" class="note">
-                SET_RTC将直接发送北京时间（正常时间格式）
-              </div>
-              <div class="stitle" style="font-size: 12px; color: var(--text)">
-                端口数据
-              </div>
-              <div id="protPortTypeGrid" class="cg four"></div>
-              <button id="sendGetPortBtn" class="b full" type="button">
-                发送 GET_PORT
-              </button>
-              <div class="line" style="margin: 6px 0; opacity: 0.32"></div>
-              <div class="stitle" style="font-size: 12px; color: var(--text)">
-                管理员工具
-              </div>
-              <div id="adminTestBlocked" class="note">
-                请先登录管理员后再使用 GET_TEST / SET_TEST
-              </div>
-              <div id="adminTestSection" class="admin-test" style="display: none">
+              <div id="adminTestSection" class="admin-test">
                 <div class="note">参数选择（不同参数输入范围不同）</div>
                 <div id="testParamGrid" class="cg two"></div>
                 <div class="admin-test-meta">
@@ -2767,6 +2700,46 @@
                   更新程序
                 </button>
               </div>
+              <div class="line" style="margin: 6px 0; opacity: 0.32"></div>
+              <div class="cg two">
+                <button id="cmdGetAckBtn" class="b ghost" type="button">GET_ACK</button
+                ><button id="cmdGetInfoBtn" class="b ghost" type="button">
+                  GET_INFO
+                </button>
+              </div>
+              <button id="cmdGetCellModelBtn" class="b ghost full" type="button">读取电芯型号</button>
+              <div class="stitle" style="font-size: 12px; color: var(--text)">
+                读取数据
+              </div>
+              <div id="getDataTypeGrid" class="cg" role="group" aria-label="读取数据"></div>
+              <div id="getCellVoltageIndexRow" hidden>
+                <label for="getCellVoltageIndex">电芯编号</label>
+                <select id="getCellVoltageIndex" class="f"></select>
+              </div>
+              <button id="sendGetDataBtn" class="b full" type="button">
+                发送 GET_DATA
+              </button>
+              <div class="stitle" style="font-size: 12px; color: var(--text)">
+                设备时间
+              </div>
+              <div id="rtcFormatGrid" class="cg two"></div>
+              <div class="cg two">
+                <button id="sendGetRtcBtn" class="b ghost" type="button">
+                  发送 GET_RTC</button
+                ><button id="sendSetRtcBtn" class="b ghost" type="button">
+                  发送 SET_RTC
+                </button>
+              </div>
+              <div id="setRtcNote" class="note">
+                SET_RTC将直接发送北京时间（正常时间格式）
+              </div>
+              <div class="stitle" style="font-size: 12px; color: var(--text)">
+                端口数据
+              </div>
+              <div id="protPortTypeGrid" class="cg four"></div>
+              <button id="sendGetPortBtn" class="b full" type="button">
+                发送 GET_PORT
+              </button>
             </div>
           </section>
         </div>
@@ -2898,33 +2871,6 @@
       </div>
     </div>
 
-    <div id="adminModal" class="m">
-      <div class="d s">
-        <div class="dh"><div class="dtit">管理员登录</div></div>
-        <div class="db">
-          <div class="note">管理员名称</div>
-          <input class="f" type="text" value="Psthk" readonly />
-          <div class="note">密码（区分大小写）</div>
-          <div class="iw">
-            <input
-              id="adminPasswordInput"
-              class="f"
-              type="password"
-              placeholder="密码（区分大小写）"
-            /><button id="toggleAdminPasswordBtn" class="eye" type="button">
-              显示密码
-            </button>
-          </div>
-          <div id="adminLoginError" class="err"></div>
-        </div>
-        <div class="df">
-          <button id="cancelAdminBtn" class="b ghost" type="button">取消</button
-          ><button id="confirmAdminBtn" class="b" type="button">登录</button>
-        </div>
-      </div>
-    </div>
-
-
     <div id="toastWrap" class="tw"></div>
 
     <script>
@@ -3053,9 +2999,7 @@
         const PORT_COUNT = 4,
           MIN_CMD_MS = 5,
           BEIJING_OFFSET = 8 * 60 * 60 * 1000,
-          DEV_TAP_MS = 800,
-          ADMIN_NAME = "Psthk",
-          ADMIN_PWD = "Lyh21180201";
+          DEV_TAP_MS = 800;
         /* 开发者读取选项按GET_DATA的连续类型编号排列。 */
         const GET_DATA_OPTS = [
           [DT_COUNT, "电池串数"],
@@ -3206,10 +3150,6 @@
           getRtcFmt: 0,
           setRtcFmt: 0,
           protType: 0,
-          admin: false,
-          pwdShow: false,
-          pwdInput: "",
-          pwdErr: "",
           testSel: TEST_OPTS[0].id,
           testVal: String(TEST_OPTS[0].def),
           ltVal: 0,
@@ -3350,8 +3290,6 @@
           serialConfigError: gid("serialConfigError"),
           cancelSerialConfigBtn: gid("cancelSerialConfigBtn"),
           saveSerialConfigBtn: gid("saveSerialConfigBtn"),
-          adminStateText: gid("adminStateText"),
-          adminLoginBtn: gid("adminLoginBtn"),
           cmdGetAckBtn: gid("cmdGetAckBtn"),
           cmdGetInfoBtn: gid("cmdGetInfoBtn"),
           /* 开发者页面的公共型号读取按钮。 */
@@ -3364,8 +3302,6 @@
           setRtcNote: gid("setRtcNote"),
           protPortTypeGrid: gid("protPortTypeGrid"),
           sendGetPortBtn: gid("sendGetPortBtn"),
-          adminTestBlocked: gid("adminTestBlocked"),
-          adminTestSection: gid("adminTestSection"),
           testParamGrid: gid("testParamGrid"),
           testParamRange: gid("testParamRange"),
           testDeviceValue: gid("testDeviceValue"),
@@ -3418,12 +3354,6 @@
           iapRemainBytes: gid("iapRemainBytes"),
           iapDownloadState: gid("iapDownloadState"),
           iapLog: gid("iapLog"),
-          adminModal: gid("adminModal"),
-          adminPasswordInput: gid("adminPasswordInput"),
-          toggleAdminPasswordBtn: gid("toggleAdminPasswordBtn"),
-          adminLoginError: gid("adminLoginError"),
-          cancelAdminBtn: gid("cancelAdminBtn"),
-          confirmAdminBtn: gid("confirmAdminBtn"),
           toastWrap: gid("toastWrap"),
         };
 
@@ -3842,10 +3772,17 @@
             .join("");
           el.devLogBox.scrollTop = el.devLogBox.scrollHeight;
         }
+        /* 按当前模式切换数据、开发者和更新程序页面。 */
         function renderDev() {
+          /* 仅在进入开发者页面时复位滚动位置，避免刷新数据打断正在浏览的命令。 */
+          const enteringDev = app.dev && !app.iap && el.developerView.style.display === "none";
           el.normalView.style.display = app.dev || app.iap ? "none" : "flex";
           el.developerView.style.display = app.dev && !app.iap ? "flex" : "none";
           el.iapView.style.display = app.iap ? "flex" : "none";
+          if (enteringDev) {
+            el.developerView.querySelector(".dev-cmd-body").scrollTop = 0;
+            window.scrollTo(0, 0);
+          }
           renderIap();
         }
         function render() {
@@ -7513,13 +7450,8 @@
               ? "SET_RTC将直接发送北京时间（正常时间格式）"
               : "SET_RTC将直接发送北京时间Unix时间戳（秒）";
         }
+        /* 进入开发者页面及收到测试应答时，直接刷新测试参数和快捷值。 */
         function renderTestUi() {
-          const show = app.admin;
-          el.adminStateText.style.display = show ? "block" : "none";
-          el.adminLoginBtn.style.display = show ? "none" : "inline-block";
-          el.adminTestBlocked.style.display = show ? "none" : "block";
-          el.adminTestSection.style.display = show ? "block" : "none";
-          if (!show) return;
           const sel = getSelTest(),
             dv = app.testMap.has(sel.id) ? app.testMap.get(sel.id) : null;
           el.testParamGrid.innerHTML = "";
@@ -7726,7 +7658,7 @@
             return false;
           }
           if (tip && !write) {
-            /* 管理员手动读取时直接发送公共型号请求，串数超时也能收到型号。 */
+            /* 手动读取时直接发送公共型号请求，串数超时也能收到型号。 */
             void sendRaw(pkt(CMD_GET_CELL_INFO, new Uint8Array([CELL_MODEL_INDEX])), false, null, true);
           }
           if (app.cellCount == null) {
@@ -7910,17 +7842,6 @@
           cmdSel();
           renderTestUi();
         }
-        function openAdmin() {
-          app.pwdInput = "";
-          app.pwdShow = false;
-          app.pwdErr = "";
-          el.adminPasswordInput.type = "password";
-          el.adminPasswordInput.value = "";
-          el.toggleAdminPasswordBtn.textContent = "显示密码";
-          el.adminLoginError.textContent = "";
-          el.adminModal.classList.add("show");
-        }
-        const closeAdmin = () => el.adminModal.classList.remove("show");
         function bind() {
           el.topTitle.onclick = titleTap;
           el.statusConfigBtn.onclick = openCfg;
@@ -7999,7 +7920,6 @@
           el.serialConfigModal.onclick = (e) => {
             if (e.target === el.serialConfigModal) closeCfg();
           };
-          el.adminLoginBtn.onclick = openAdmin;
           el.cmdGetAckBtn.onclick = () => sendCmd("USB_CMD_GET_ACK", CMD_ACK);
           el.cmdGetInfoBtn.onclick = () => sendCmd("USB_CMD_GET_INFO", CMD_INFO);
           el.cmdGetCellModelBtn.onclick = () => sendCmd("USB_CMD_GET_CELL_INFO", CMD_GET_CELL_INFO, new Uint8Array([CELL_MODEL_INDEX]));
@@ -8069,30 +7989,6 @@
             await chooseIapFile(file);
           };
           el.iapDownloadBtn.onclick = () => startIapDownload();
-          el.cancelAdminBtn.onclick = closeAdmin;
-          el.toggleAdminPasswordBtn.onclick = () => {
-            app.pwdShow = !app.pwdShow;
-            el.adminPasswordInput.type = app.pwdShow ? "text" : "password";
-            el.toggleAdminPasswordBtn.textContent = app.pwdShow
-              ? "隐藏密码"
-              : "显示密码";
-          };
-          el.confirmAdminBtn.onclick = () => {
-            app.pwdInput = el.adminPasswordInput.value;
-            if (app.pwdInput === ADMIN_PWD) {
-              app.admin = true;
-              app.pwdErr = "";
-              closeAdmin();
-              renderTestUi();
-              toast("管理员权限已开启");
-            } else {
-              app.pwdErr = "密码错误，请注意大小写";
-              el.adminLoginError.textContent = app.pwdErr;
-            }
-          };
-          el.adminModal.onclick = (e) => {
-            if (e.target === el.adminModal) closeAdmin();
-          };
           if (app.supported) {
             navigator.serial.addEventListener("connect", async () => {
               await refreshPorts();
