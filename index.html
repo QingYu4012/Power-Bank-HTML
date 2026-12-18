@@ -1393,6 +1393,9 @@
         color: var(--ok);
       }
       /* 下载流程与设备参数并排，传输日志通栏，窄屏按阅读顺序纵向排列。 */
+      .iap [hidden] {
+        display: none;
+      }
       .iap-main {
         display: grid;
         grid-template-columns: minmax(0, 1.52fr) minmax(320px, 1fr);
@@ -2696,9 +2699,10 @@
                     <button id="sendSetCellInfoBtn" class="b" type="button">设置电芯信息</button>
                   </div>
                 </div>
-                <button id="openIapBtn" class="b full" type="button">
-                  更新程序
-                </button>
+                <div class="cg two">
+                  <button id="openIapBtn" class="b" type="button">更新程序</button>
+                  <button id="openImageIapBtn" class="b" type="button">更新 Flash 资源</button>
+                </div>
               </div>
               <div class="line" style="margin: 6px 0; opacity: 0.32"></div>
               <div class="cg two">
@@ -2748,6 +2752,7 @@
         <header class="dt">
           <h1 id="iapTitle" tabindex="-1">更新程序</h1>
           <nav class="dtr" aria-label="更新程序导航">
+            <button id="iapImageCancelBtn" class="ob" type="button" hidden>取消更新</button>
             <button id="iapBackDataBtn" class="ob" type="button">返回数据界面</button>
             <button id="iapBackDevBtn" class="ob" type="button">返回开发者模式</button>
           </nav>
@@ -2755,9 +2760,10 @@
         <div class="iap-main">
           <section class="iap-panel iap-workflow" aria-labelledby="iapWorkflowTitle">
             <h2 id="iapWorkflowTitle">固件下载</h2>
+            <p id="iapImageNotice" class="iap-download-hint" hidden>请选择要发送的资源文件。设备负责检查文件、写入 Flash 和回读校验。更新期间请保持供电和串口连接。</p>
             <div class="iap-file-picker">
               <div class="iap-file-summary">
-                <div class="iap-label">固件文件</div>
+                <div id="iapFileLabel" class="iap-label">固件文件</div>
                 <strong id="iapFileName" class="iap-file-name">未选择 .bin 文件</strong>
                 <div id="iapFileDir" class="iap-file-dir" hidden></div>
               </div>
@@ -2804,7 +2810,14 @@
               <h2 id="iapDeviceTitle">Option Bytes</h2>
               <div id="iapStateText" class="ready iap-link-status" role="status">设备未连接</div>
             </div>
-            <dl class="iap-device-info">
+            <dl id="iapImageInfo" class="iap-device-info" style="display: none">
+              <div><dt>资源状态</dt><dd id="iapImageState">---</dd></div>
+              <div><dt>设备报告长度</dt><dd id="iapImageSize">---</dd></div>
+              <div><dt>设备资源 CRC-32</dt><dd id="iapImageCrc32" class="iap-mono">---</dd></div>
+              <div><dt>传输协议</dt><dd id="iapImageProtocol">---</dd></div>
+            </dl>
+            <button id="iapImageQueryBtn" class="b ghost" type="button" hidden>重新读取设备状态</button>
+            <dl id="iapFirmwareInfo" class="iap-device-info">
               <div><dt>BOOT_State</dt><dd id="iapBootState">---</dd></div>
               <div><dt>APP 容量</dt><dd id="iapAppCapacity">---</dd></div>
               <div><dt>APP_SIZE</dt><dd id="iapAppSize">---</dd></div>
@@ -2897,6 +2910,12 @@
         const SERIAL_WAKE_TIMEOUT_MS = 300;
         /* 首次发送可能只唤醒串口，允许再发送一次唤醒请求。 */
         const SERIAL_WAKE_ATTEMPTS = 2;
+        /* 查询设备报告的 Flash 资源更新状态。 */
+        const IAP_CMD_GET_FLASH_INFO = 0x04;
+        /* 启动 Flash 资源传输。 */
+        const IAP_CMD_START_FLASH = 0x05;
+        /* 资源模式下两次数据包发送之间的确认后等待时间，单位为毫秒。 */
+        const IAP_IMAGE_DELAY_MS = 10;
         const IAP_CMD_GET_ACK = 0x00,
           IAP_CMD_GET_OPTION_BYTES = 0x01,
           IAP_CMD_SET_BOOT_STATE = 0x02,
@@ -3174,6 +3193,12 @@
           dataToken: 0,
           portToken: 0,
           timedTimer: null,
+          /* 资源和程序共用传输控件，页面切换时清空上一个目标的文件。 */
+          iapImage: false,
+          /* 最近一次有效的资源状态帧。 */
+          iapImageInfo: null,
+          /* 已进入资源启动阶段，允许取消时发送双 CAN。 */
+          iapImageStarting: false,
           iapFile: null,
           iapFileDirText: "",
           iapFileBytes: null,
@@ -3322,6 +3347,32 @@
           /* 按勾选项提交公共型号和编码的统一设置按钮。 */
           sendSetCellInfoBtn: gid("sendSetCellInfoBtn"),
           openIapBtn: gid("openIapBtn"),
+          /* 进入Flash 资源更新页。 */
+          openImageIapBtn: gid("openImageIapBtn"),
+          /* 资源更新注意事项。 */
+          iapImageNotice: gid("iapImageNotice"),
+          /* 资源更新取消按钮。 */
+          iapImageCancelBtn: gid("iapImageCancelBtn"),
+          /* 资源设备状态刷新按钮。 */
+          iapImageQueryBtn: gid("iapImageQueryBtn"),
+          /* 当前写入目标的标题。 */
+          iapWorkflowTitle: gid("iapWorkflowTitle"),
+          /* 待更新文件的标签。 */
+          iapFileLabel: gid("iapFileLabel"),
+          /* 当前设备参数的标题。 */
+          iapDeviceTitle: gid("iapDeviceTitle"),
+          /* 固件参数列表。 */
+          iapFirmwareInfo: gid("iapFirmwareInfo"),
+          /* 资源参数列表。 */
+          iapImageInfo: gid("iapImageInfo"),
+          /* 当前资源有效状态。 */
+          iapImageState: gid("iapImageState"),
+          /* 设备报告的资源字节数。 */
+          iapImageSize: gid("iapImageSize"),
+          /* 设备读回的资源校验值。 */
+          iapImageCrc32: gid("iapImageCrc32"),
+          /* 设备当前资源协议。 */
+          iapImageProtocol: gid("iapImageProtocol"),
           iapView: gid("iapView"),
           /* 进入更新程序页时用于交接键盘焦点。 */
           iapTitle: gid("iapTitle"),
@@ -3872,6 +3923,8 @@
         }
         function buildIapTxBytes(src) {
           const p = iapProtocol();
+          /* 资源按原始长度校验，末包 0x1A 只在组包时补入。 */
+          if (app.iapImage) return src;
           if (p.ymodem) return src.slice();
           const size = Math.ceil(src.length / p.block) * p.block || p.block;
           const out = new Uint8Array(size);
@@ -3902,15 +3955,38 @@
               1,
               Math.min(YMODEM_FILE_NAME_MAX_LEN, t.block - sizeText.length - 2),
             ),
-            rawName = (t.fileName || "H20_APP.bin")
+            rawName = (t.fileName || "")
               .replace(/[\\/:*?"<>|]+/g, "_")
               .trim();
-          return asciiBytes(rawName || "H20_APP.bin", maxNameLen);
+          return asciiBytes(rawName || "resource.bin", maxNameLen);
         }
         function addIapLog(msg) {
           app.iapLogs.push(`[${fTime(Date.now())}] ${msg}`);
           if (app.iapLogs.length > 80) app.iapLogs = app.iapLogs.slice(-80);
           renderIap();
+        }
+        /* 解析设备返回的资源更新状态，p 为状态、协议、原始长度和 CRC-32。 */
+        function parseImageInfo(p) {
+          if (p?.length !== 10 || p[0] > 3 || p[1] > 4) return null;
+          /* 设备报告的字节数，空闲、传输中和失败时可为零。 */
+          const size = u32leAt(p, 2);
+          if (p[0] === 2 && !size) return null;
+          return Object.freeze({ state: p[0], protocol: p[1], size, crc: u32leAt(p, 6) });
+        }
+        /* 按目标切换共用页面，只在进入时设置固定文案。 */
+        function showIapTarget() {
+          /* 本次操作是否更新Flash。 */
+          const image = app.iapImage;
+          el.iapTitle.textContent = image ? "更新 Flash 资源" : "更新程序";
+          el.iapWorkflowTitle.textContent = image ? "发送资源文件" : "固件下载";
+          el.iapFileLabel.textContent = image ? "资源文件" : "固件文件";
+          el.iapFileInput.accept = image ? "" : ".bin";
+          el.iapDownloadBtn.textContent = image ? "开始更新" : "开始下载";
+          el.iapDeviceTitle.textContent = image ? "Flash 资源" : "Option Bytes";
+          el.iapFirmwareInfo.style.display = image ? "none" : "";
+          el.iapImageInfo.style.display = image ? "" : "none";
+          el.iapImageQueryBtn.hidden = !image;
+          el.iapImageNotice.hidden = !image;
         }
         /* 显示 IAP 文件预览、设备参数和传输进度，保持日志阅读位置。 */
         function renderIap() {
@@ -3925,25 +4001,42 @@
           el.iapProtocolSelect.disabled = transferBusy;
           el.iapFileInput.disabled = transferBusy;
           el.iapChooseFileBtn.disabled = transferBusy;
-          /* 启动下载只依赖文件与串口，下载流程会重新确认设备参数。 */
+          /* 展示串口连接状态，启动前再次核对当前设备。 */
           const serialReady = app.isConnected && !!app.writer;
           /* 只有完成文件读取和协议转换后，才允许下载。 */
           const fileReady = !!app.iapFile && !!app.iapFileBytes && !!app.iapTxBytes;
-          el.iapDownloadBtn.disabled = transferBusy || !serialReady || !fileReady;
-          el.iapDownloadHint.hidden = transferBusy || serialReady || !fileReady;
-          el.iapDownloadHint.textContent = el.iapDownloadHint.hidden ? "" : "连接设备后即可开始下载";
           el.iapChooseFileBtn.textContent = fileReady ? "更换文件" : "选择文件";
           el.iapProtocolSelect.value = app.iapProtocol;
           el.iapCheckModeDisplay.textContent = iapCheckName();
           /* 设备参数状态独立于当前本地文件。 */
           const optionReady = app.iapAppSize != null && app.iapBootState != null;
-          /* 串口已连接时区分唤醒等待与参数读取。 */
-          const deviceStatus = !serialReady ? "设备未连接" : !app.iapConnected ? "等待 GET_ACK" : optionReady ? "参数已读取" : "正在读取参数";
-          if (el.iapStateText.textContent !== deviceStatus) el.iapStateText.textContent = deviceStatus;
-          el.iapStateText.classList.toggle("ok", serialReady && app.iapConnected && optionReady);
+          el.iapImageCancelBtn.hidden = !app.iapImage || !app.iapBusy || app.iapCanceling;
+          if (app.iapImage) {
+            /* 显示上一次被校验通过的设备资源信息。 */
+            const info = app.iapImageInfo;
+            /* 开始前的状态查询仅供参考，由下位机决定是否接收文件。 */
+            el.iapDownloadBtn.disabled = transferBusy || !fileReady || !serialReady;
+            el.iapImageQueryBtn.disabled = transferBusy || !serialReady;
+            el.iapDownloadHint.hidden = transferBusy || serialReady;
+            el.iapDownloadHint.textContent = serialReady ? "" : "请先连接设备";
+            el.iapStateText.textContent = !serialReady ? "设备未连接" : info ? "已读取" : app.iapOptionAttempts >= 3 ? "未返回状态" : "查询中";
+            el.iapStateText.classList.toggle("ok", serialReady && !!info);
+            el.iapImageState.textContent = app.iapImageStarting ? "传输中" : info ? ["空闲", "传输中", "已校验", "更新未完成"][info.state] : "---";
+            el.iapImageSize.textContent = info ? `${info.size} B` : "---";
+            el.iapImageCrc32.textContent = info?.state === 2 && !app.iapImageStarting ? hex32(info.crc) : "---";
+            el.iapImageProtocol.textContent = info?.protocol ? optionProtocolName(info.protocol) : "---";
+          } else {
+            el.iapDownloadBtn.disabled = transferBusy || !serialReady || !fileReady;
+            el.iapDownloadHint.hidden = transferBusy || serialReady || !fileReady;
+            el.iapDownloadHint.textContent = el.iapDownloadHint.hidden ? "" : "连接设备后即可开始下载";
+            /* 串口已连接时区分唤醒等待与参数读取。 */
+            const deviceStatus = !serialReady ? "设备未连接" : !app.iapConnected ? "等待 GET_ACK" : optionReady ? "参数已读取" : "正在读取参数";
+            if (el.iapStateText.textContent !== deviceStatus) el.iapStateText.textContent = deviceStatus;
+            el.iapStateText.classList.toggle("ok", serialReady && app.iapConnected && optionReady);
+          }
           el.iapFileDir.textContent = app.iapFile ? app.iapFileDirText : "";
           el.iapFileDir.hidden = !el.iapFileDir.textContent;
-          el.iapFileName.textContent = app.iapFile ? app.iapFile.name : "未选择 .bin 文件";
+          el.iapFileName.textContent = app.iapFile ? app.iapFile.name || "resource.bin" : app.iapImage ? "未选择资源文件" : "未选择 .bin 文件";
           el.iapFileRawSize.textContent = app.iapFile
             ? fmtBytes(app.iapFileBytes?.length ?? app.iapFile.size)
             : "---";
@@ -4248,7 +4341,8 @@
           app.iapFileProtocol = null;
           app.iapDeviceFileSize = null;
           app.iapDeviceFileName = "";
-          addIapLog("进入更新程序界面，开始每秒发送 IAP_CMD_GET_ACK");
+          app.iapImageInfo = null;
+          addIapLog(`进入${app.iapImage ? "更新 Flash 资源" : "更新程序"}界面，开始每秒发送 IAP_CMD_GET_ACK`);
           const tick = async () => {
             if (
               !isIapCommandContextActive(pollContext) ||
@@ -4295,19 +4389,30 @@
           app.iapFileProtocol = null;
           app.iapDeviceFileSize = null;
           app.iapDeviceFileName = "";
-          addIapLog("GET_ACK 已确认，开始每秒发送 IAP_CMD_GET_OPTION_BYTES");
+          app.iapImageInfo = null;
+          /* 资源模式只查询设备状态，不读取 APP 选项字节。 */
+          const query = app.iapImage ? IAP_CMD_GET_FLASH_INFO : IAP_CMD_GET_OPTION_BYTES;
+          /* 轮询命令的日志名称。 */
+          const label = app.iapImage ? "IAP_CMD_GET_FLASH_INFO" : "IAP_CMD_GET_OPTION_BYTES";
+          addIapLog(`GET_ACK 已确认，开始每秒发送 ${label}`);
           const tick = async () => {
             if (
               !isIapCommandContextActive(pollContext) ||
               app.iapOptionPollBusy ||
-              app.iapAppSize != null
+              (app.iapImage ? !!app.iapImageInfo : app.iapAppSize != null)
             )
               return;
+            /* 设备尚未返回资源状态时停止轮询，仍允许请求发送资源文件。 */
+            if (app.iapImage && app.iapOptionAttempts >= 3) {
+              stopIapOptionPoll();
+              addIapLog("设备未返回资源状态，仍可发送资源请求，是否接收由设备决定");
+              return;
+            }
             app.iapOptionPollBusy = true;
             app.iapOptionAttempts += 1;
             await sendIapCommand(
-              `IAP_CMD_GET_OPTION_BYTES #${app.iapOptionAttempts}`,
-              IAP_CMD_GET_OPTION_BYTES,
+              `${label} #${app.iapOptionAttempts}`,
+              query,
               new Uint8Array(),
               false,
               pollContext,
@@ -4391,8 +4496,17 @@
               app.iapConnected = true;
               stopIapAckPoll();
               addIapLog("设备 IAP 连接正常，GET_ACK 响应为 1");
-              if (app.iapAppSize == null && !app.iapBusy) startIapOptionPoll();
+              if (!app.iapBusy && (app.iapImage ? !app.iapImageInfo : app.iapAppSize == null)) startIapOptionPoll();
             }
+          } else if (app.iapImage) {
+            if (rawCmd === IAP_CMD_GET_FLASH_INFO) {
+              /* 只使用本次有效的状态帧，错误帧继续等待重试。 */
+              const info = parseImageInfo(p);
+              if (!info) return;
+              app.iapImageInfo = info;
+              stopIapOptionPoll();
+              addIapLog(`设备资源状态 ${info.state}，长度 ${info.size} B，CRC-32 ${hex32(info.crc)}`);
+            } else if (rawCmd !== IAP_CMD_START_FLASH) return;
           } else if (cmd === IAP_CMD_GET_OPTION_BYTES) {
             option = applyIapOptionBytes(p);
           } else if (cmd === IAP_CMD_SET_BOOT_STATE) {
@@ -4411,6 +4525,16 @@
               app.iapBusy || !!(transfer && transfer.active),
             writeGeneration = app.serialGeneration,
             writeWriter = app.writer;
+          /* 选择文件和查询状态时没有文件流，不发送取消字符。 */
+          if (app.iapImage) {
+            sendCan = sendCan && app.iapImageStarting;
+            if (app.iapImageStarting) {
+              app.iapImageInfo = null;
+              app.iapOptionAttempts = 3;
+              app.iapDownloadState = "更新中断，请重新读取设备状态并完整重传";
+            }
+            app.iapImageStarting = false;
+          }
           /* 每次停止都废弃尚未完成的异步步骤，防止旧流程在重连或新一轮下载中继续运行。 */
           app.iapOperationGeneration += 1;
           if (app.pendingSerialWake?.channel === "iap") finishSerialWake(app.pendingSerialWake, false);
@@ -4481,18 +4605,33 @@
           }
           return "";
         }
+        /* 切换目标或装入新资源失败时清理文件、校验值和进度。 */
+        function clearIapFile() {
+          app.iapFile = null;
+          app.iapFileBytes = null;
+          app.iapFileDirText = "";
+          app.iapTxBytes = null;
+          app.iapFileCrc32 = null;
+          app.iapRemainBytes = null;
+          app.iapProgress = 0;
+          app.iapDownloadState = "未开始";
+        }
         async function chooseIapFile(file) {
           if (!file) return false;
-          if (!/\.bin$/i.test(file.name)) {
-            toast("请选择 .bin 文件");
-            return false;
-          }
           if (
             app.iapBusy ||
             app.iapCanceling ||
             (app.iapTransfer && app.iapTransfer.active)
           ) {
             toast("IAP任务正在进行，暂不能更换文件");
+            return false;
+          }
+          if (app.iapImage) clearIapFile();
+          /* 资源内容及用途由设备判断，网页只检查长度能否由协议的 32 位字段表示。 */
+          if (app.iapImage ? !Number.isInteger(file.size) || file.size <= 0 || file.size > 0xffffffff : !/\.bin$/i.test(file.name)) {
+            app.iapDownloadState = app.iapImage ? "资源文件长度必须为 1 至 4294967295 字节" : "请选择 .bin 文件";
+            toast(app.iapDownloadState);
+            renderIap();
             return false;
           }
           /* 文件读取期间复用IAP代次和忙碌锁，返回页面或新任务会使迟到的读取结果自动失效。 */
@@ -4522,6 +4661,7 @@
               addIapLog("已拒绝 0 字节文件，避免 Ymodem 空数据包");
               return false;
             }
+            if (app.iapImage && fileBytes.length !== file.size) throw new Error("资源文件读取不完整，请重新选择文件");
             /* 文件对象、目录和字节在同一个同步阶段提交，禁止出现新文件名配旧数据。 */
             app.iapFile = file;
             app.iapFileDirText = fileDirText;
@@ -4533,9 +4673,9 @@
             return true;
           } catch (error) {
             if (loadGeneration === app.iapOperationGeneration && app.iapBusy) {
-              app.iapDownloadState = "文件读取失败";
-              addIapLog(`文件读取失败：${error?.message || error}`);
-              toast("文件读取失败");
+              app.iapDownloadState = app.iapImage ? error?.message || "资源文件读取失败" : "文件读取失败";
+              addIapLog(`文件读取失败，${error?.message || error}`);
+              toast(app.iapDownloadState);
             }
             return false;
           } finally {
@@ -4544,7 +4684,7 @@
               /* 文件读取会使旧轮询代次失效，恢复尚未完成的设备状态读取。 */
               if (app.iap && app.isConnected && app.writer) {
                 if (!app.iapConnected) startIapAckPoll();
-                else if (app.iapAppSize == null) startIapOptionPoll();
+                else if (app.iapImage ? !app.iapImageInfo : app.iapAppSize == null) startIapOptionPoll();
               }
               renderIap();
             }
@@ -4869,6 +5009,67 @@
           renderIap();
           return true;
         }
+        /* 按当前操作 t 查询设备资源状态，重试时重新进行就绪握手。 */
+        async function requestImageInfo(t) {
+          app.iapImageInfo = null;
+          /* 已尝试次数，最多发送三次只读查询。 */
+          for (let attempt = 0; attempt < 3 && isIapOperationActive(t); attempt++) {
+            /* 本次查询仅使用对应的应答，不复用页面旧值。 */
+            const response = await requestIapFrame("IAP_CMD_GET_FLASH_INFO", IAP_CMD_GET_FLASH_INFO, new Uint8Array(), 2200, t);
+            if (!isIapOperationActive(t)) return null;
+            if (response) return parseImageInfo(response.p);
+          }
+          if (isIapOperationActive(t)) app.iapOptionAttempts = 3;
+          return null;
+        }
+        /* 请求下位机接收资源，t 为本次传输快照，启动清单只包含协议、原始长度和 CRC-32。 */
+        async function prepareImageDownload(t) {
+          /* 资源请求载荷共 9 字节，长度和校验值均按小端传输。 */
+          const manifest = new Uint8Array(9);
+          /* 使用原始文件数据计算长度和校验，不含末包填充。 */
+          const view = new DataView(manifest.buffer);
+          manifest[0] = t.imageProtocol;
+          view.setUint32(1, t.rawSize, true);
+          view.setUint32(5, t.localCrc32, true);
+          app.iapImageStarting = true;
+          app.iapDownloadState = "正在请求设备接收资源文件";
+          renderIap();
+          /* 仅在未发送任何文件包且未收到启动应答时，重发一次相同清单。 */
+          let response = await requestIapFrame("IAP_CMD_START_FLASH", IAP_CMD_START_FLASH, manifest, 3500, t);
+          if (!isIapOperationActive(t)) return false;
+          if (!response && !app.iapTransfer) {
+            response = await requestIapFrame("IAP_CMD_START_FLASH(重试)", IAP_CMD_START_FLASH, manifest, 3500, t);
+            if (!isIapOperationActive(t)) return false;
+          }
+          if (response?.p?.length !== 1 || response.p[0] !== 1) {
+            failIapDownload(response ? "设备拒绝接收资源文件" : "未收到设备的资源接收确认", t, !response);
+            return false;
+          }
+          app.bufIap.length = 0;
+          return true;
+        }
+        /* 仅在设备返回与本次快照 t 完全一致的完成记录时确认成功。 */
+        async function completeImageDownload(t) {
+          app.iapImageStarting = false;
+          app.iapImageInfo = null;
+          app.bufIap.length = 0;
+          app.iapDownloadState = "正在核对 Flash 读回的 CRC-32";
+          renderIap();
+          await sleep(800);
+          if (!isIapOperationActive(t)) return;
+          /* 终包 ACK 只代表传输结束，仍需独立查询设备结果。 */
+          const info = await requestImageInfo(t);
+          if (!isIapOperationActive(t)) return;
+          /* 只按本轮协议、原始长度和 CRC-32 核对设备返回的完成记录。 */
+          const success = info?.state === 2 && info.protocol === t.imageProtocol && info.size === t.rawSize && info.crc === t.localCrc32;
+          app.iapTransfer = null;
+          app.iapBusy = false;
+          app.iapOperationGeneration += 1;
+          if (success) app.iapProgress = 100;
+          app.iapDownloadState = success ? "更新完成，Flash 读回校验通过" : info ? "设备回读结果与本次更新不匹配，请完整重传" : "无法确认更新结果，请重新读取设备状态";
+          addIapLog(app.iapDownloadState);
+          toast(app.iapDownloadState);
+        }
         async function prepareIapXmodemDownload(transferInput) {
           stopIapAckPoll();
           stopIapOptionPoll();
@@ -4990,7 +5191,7 @@
             return;
           }
           const retryText =
-            retryPhase === "wait-header-ack"
+            retryPhase === "wait-header-ack" || (t.image && retryPhase === "wait-header-c")
               ? "Ymodem 文件信息包"
               : retryPhase === "wait-eot-ack"
                 ? "EOT"
@@ -5004,7 +5205,7 @@
           t.phase = "retry-delay";
           t.delayTimer = setTimeout(() => {
             if (!isCurrentIapTransfer(t)) return;
-            if (retryPhase === "wait-header-ack")
+            if (retryPhase === "wait-header-ack" || (t.image && retryPhase === "wait-header-c"))
               sendYmodemHeaderPacket(false, t);
             else if (retryPhase === "wait-eot-ack") sendXmodemEot(t);
             else if (
@@ -5018,9 +5219,11 @@
         function armXmodemPacketTimeout(t = app.iapTransfer) {
           if (!isCurrentIapTransfer(t)) return;
           if (t.timeoutTimer) clearTimeout(t.timeoutTimer);
+          /* Xmodem 的 EOT 或 Ymodem 的结束空包需要等待Flash 全量读回校验。 */
+          const verifying = t.image && (t.phase === "wait-final-ack" || (!t.ymodem && t.phase === "wait-eot-ack"));
           t.timeoutTimer = setTimeout(() => {
             retryXmodemPacket("等待 ACK/NAK/CAN 超时", t);
-          }, 5000);
+          }, verifying ? 10000 : 5000);
         }
         async function sendYmodemHeaderPacket(
           finalPacket = false,
@@ -5032,7 +5235,7 @@
           const packet = buildYmodemHeaderPacket(t, finalPacket),
             label = finalPacket ? "Ymodem 结束空包" : "Ymodem 文件信息包",
             ok = await writeIapStream(packet, label, t);
-          if (!ok || !isCurrentIapTransfer(t)) return;
+          if (!ok || !isCurrentIapTransfer(t) || t.phase !== (finalPacket ? "wait-final-ack" : "wait-header-ack")) return;
           app.iapDownloadState = finalPacket
             ? "已发送 Ymodem 结束空包，等待 ACK"
             : "已发送 Ymodem 文件信息包，等待 ACK";
@@ -5050,7 +5253,7 @@
               `${t.ymodem ? "Ymodem" : "Xmodem"} 第 ${t.packetNo}/${t.packetCount} 包`,
               t,
             );
-          if (!ok || !isCurrentIapTransfer(t)) return;
+          if (!ok || !isCurrentIapTransfer(t) || t.phase !== "wait-ack") return;
           app.iapDownloadState = `已发送第 ${t.packetNo}/${t.packetCount} 包，等待设备确认`;
           armXmodemPacketTimeout(t);
           renderIap();
@@ -5060,6 +5263,8 @@
           clearIapTransferTimers(t);
           const confirmed = Math.min(t.packetNo * t.block, t.total);
           app.iapProgress = t.total ? (confirmed / t.total) * 100 : 100;
+          /* 回读通过前资源进度最多显示 99%，避免误判已完成。 */
+          if (t.image) app.iapProgress = Math.min(99, app.iapProgress);
           app.iapRemainBytes = Math.max(0, t.total - confirmed);
           if (t.packetNo >= t.packetCount) {
             /* 数据包与结束握手分别计数，最后一包的重试不能挤占EOT阶段容错。 */
@@ -5074,10 +5279,12 @@
             t.packetNo += 1;
             t.retries = 0;
             t.phase = "next-delay";
-            app.iapDownloadState = `第 ${t.packetNo - 1} 包已 ACK，${XMODEM_NEXT_PACKET_DELAY_MS}ms 后发送下一包`;
+            /* 资源传输由设备逐包确认后继续发送。 */
+            const delay = t.image ? IAP_IMAGE_DELAY_MS : XMODEM_NEXT_PACKET_DELAY_MS;
+            app.iapDownloadState = `第 ${t.packetNo - 1} 包已 ACK，${delay}ms 后发送下一包`;
             t.delayTimer = setTimeout(() => {
               sendXmodemCurrentPacket(t);
-            }, XMODEM_NEXT_PACKET_DELAY_MS);
+            }, delay);
           }
           renderIap();
         }
@@ -5091,7 +5298,7 @@
             "Xmodem EOT",
             t,
           );
-          if (!ok || !isCurrentIapTransfer(t)) return;
+          if (!ok || !isCurrentIapTransfer(t) || t.phase !== "wait-eot-ack") return;
           app.iapDownloadState = "已发送 EOT，等待设备 ACK";
           armXmodemPacketTimeout(t);
           renderIap();
@@ -5100,6 +5307,7 @@
           if (!isCurrentIapTransfer(t)) return;
           t.active = false;
           clearIapTransferTimers(t);
+          if (t.image) return completeImageDownload(t);
           app.iapProgress = 100;
           app.iapRemainBytes = 0;
           app.iapDownloadState = "下载完成，正在重新读取 option bytes";
@@ -5151,9 +5359,35 @@
           toast(success ? "IAP下载完成，设备校验通过" : "IAP升级未通过设备完成校验");
           renderIap();
         }
+        /* 过滤迟到的命令应答，t 为本次资源传输快照，bytes 为任意分段的串口数据。 */
+        function imageControlBytes(t, bytes) {
+          /* 保留未接收完整的 AA55 帧，避免载荷或 CRC 被当作 ACK、CAN 或 C。 */
+          const frame = t.commandFrame;
+          /* 独立于命令帧的文件传输控制字符。 */
+          const output = [];
+          /* 半帧超过 300 毫秒作废，允许下一次重传正常收取 ACK。 */
+          const now = performance.now();
+          if (now - t.commandTime > 300) frame.length = 0;
+          t.commandTime = now;
+          /* 依次处理本段各字节。 */
+          for (const byte of bytes) {
+            if (frame.length === 1 && byte !== 0x55) frame.length = 0;
+            if (!frame.length && byte !== 0xaa) {
+              output.push(byte);
+              continue;
+            }
+            frame.push(byte);
+            if (frame.length < 5) continue;
+            /* 头部声明的载荷长度，单位为字节。 */
+            const length = frame[3] | (frame[4] << 8);
+            if (length > IAP_MAX_DATA_LEN || frame.length >= length + 6) frame.length = 0;
+          }
+          return output;
+        }
         function feedXmodemControl(bytes) {
           const t = app.iapTransfer;
           if (!t || !t.active || !bytes || !bytes.length) return;
+          if (t.image) bytes = imageControlBytes(t, bytes);
           for (let i = 0; i < bytes.length; i++) {
             const b = bytes[i] & 255;
             if (
@@ -5167,6 +5401,8 @@
               failIapDownload("设备发送 CAN，下载已取消", t);
               return;
             }
+            /* 资源页固定使用 CRC16，握手时忽略 NAK，保留数据阶段的重传语义。 */
+            if (t.image && b === XMODEM_CMD_NAK && (t.phase === "wait-request" || t.phase === "wait-header-c" || t.phase === "wait-final-request")) continue;
             if (t.phase === "wait-request") {
               if (b === XMODEM_CMD_NAK || b === XMODEM_CMD_NAK_CRC) {
                 applyIapCheckByRequest(b);
@@ -5184,7 +5420,8 @@
             if (t.phase === "wait-header-ack") {
               if (b === XMODEM_CMD_ACK) {
                 clearIapTransferTimers(t);
-                t.retries = 0;
+                /* 丢失 C 后重复头包的 ACK 不应无限重置此阶段的重试预算。 */
+                if (!t.image) t.retries = 0;
                 t.phase = "wait-header-c";
                 app.iapDownloadState = "Ymodem 文件信息包已 ACK，等待设备请求文件数据";
                 addIapLog("Ymodem 文件信息包收到 ACK，等待设备请求 C");
@@ -5287,9 +5524,17 @@
             !app.iapBusy
           )
             return;
-          app.iapCheck = "auto";
+          app.iapCheck = transferInput.image ? "crc16" : "auto";
           /* 固化本轮协议、文件内容和校验值，传输期间不再读取可变的界面字段。 */
           const t = {
+            /* 本轮是否发送外部资源，传输期间保持目标不变。 */
+            image: transferInput.image,
+            /* 资源专用协议编号，取值与设备一致。 */
+            imageProtocol: transferInput.imageProtocol,
+            /* 资源传输中需要跳过的迟到命令帧。 */
+            commandFrame: [],
+            /* 最后接收命令片段的时刻，单位为毫秒。 */
+            commandTime: 0,
             active: true,
             operationGeneration: transferInput.operationGeneration,
             block: transferInput.block,
@@ -5300,7 +5545,7 @@
             rawSize: transferInput.rawSize,
             fileName: transferInput.fileName,
             localCrc32: transferInput.localCrc32,
-            checkMode: "auto",
+            checkMode: app.iapCheck,
             total: transferInput.total,
             packetCount: transferInput.packetCount,
             packetNo: 1,
@@ -5314,10 +5559,8 @@
           app.iapTransfer = t;
           app.iapProgress = 0;
           app.iapRemainBytes = transferInput.total;
-          app.iapDownloadState = "等待设备请求数据（自动识别 C/NAK）";
-          addIapLog(
-            `开始 ${transferInput.ymodem ? "Ymodem" : "Xmodem"} 下载：${transferInput.protocolName} / 校验模式自动识别 / ${transferInput.packetCount} 包 / ${fmtBytes(transferInput.total)}`,
-          );
+          app.iapDownloadState = t.image ? "等待设备发送 C，使用 CRC-16 校验" : "等待设备请求数据（自动识别 C/NAK）";
+          addIapLog(`开始 ${t.protocolName} 下载，${t.image ? "资源 CRC-16" : "校验模式自动识别"}，${t.packetCount} 包，${fmtBytes(t.total)}`);
           t.timeoutTimer = setTimeout(() => {
             failIapDownload("等待设备 XYmodem 请求数据超时", t);
           }, 10000);
@@ -5348,9 +5591,13 @@
           /* 点击下载时一次性固化协议、文件和校验值，后续异步准备流程只使用该快照。 */
           const protocolKey = app.iapProtocol,
             proto = IAP_PROTOCOLS[protocolKey] || IAP_PROTOCOLS["ymodem-1k"],
-            txBytes = app.iapTxBytes.slice(),
+            txBytes = app.iapImage ? app.iapTxBytes : app.iapTxBytes.slice(),
             total = txBytes.length,
             transferInput = Object.freeze({
+              /* Flash 专用目标，禁止进入固件升级分支。 */
+              image: app.iapImage,
+              /* 与设备约定的模式编号，依次为 X128、X1K、Y128、Y1K。 */
+              imageProtocol: (proto.ymodem ? 3 : 1) + (proto.block === 1024 ? 1 : 0),
               operationGeneration,
               block: proto.block,
               ymodem: proto.ymodem,
@@ -5358,8 +5605,8 @@
               protocolKey,
               txBytes,
               rawSize: app.iapFileBytes.length,
-              fileName: app.iapFile.name || "H20_APP.bin",
-              localCrc32: crc32(txBytes),
+              fileName: app.iapFile.name || (app.iapImage ? "resource.bin" : "firmware.bin"),
+              localCrc32: app.iapImage ? app.iapFileCrc32 : crc32(txBytes),
               total,
               packetCount: Math.ceil(total / proto.block),
             });
@@ -5367,20 +5614,31 @@
           app.iapRemainBytes = transferInput.total;
           app.iapDownloadState = "准备下载";
           addIapLog(
-            `下载请求：${transferInput.protocolName} / 校验模式自动识别 / ${fmtBytes(transferInput.total)}`,
+            `下载请求，${transferInput.protocolName} / ${transferInput.image ? "资源 CRC-16" : "校验模式自动识别"} / ${fmtBytes(transferInput.total)}`,
           );
           renderIap();
-          if (!(await prepareIapXmodemDownload(transferInput))) return;
+          if (transferInput.image) {
+            if (!(await prepareImageDownload(transferInput))) return;
+          } else if (!(await prepareIapXmodemDownload(transferInput))) return;
           if (!isIapOperationActive(transferInput)) return;
           beginXmodemTransfer(transferInput);
         }
-        function iapMode(on, backToDev = true) {
+        /* 切换更新页面，on 指定是否进入，backToDev 指定返回页，image 指定资源目标。 */
+        function iapMode(on, backToDev = true, image = false) {
+          if (on && (app.iap || app.iapCanceling)) return;
           app.iap = on;
           if (on) {
+            if (app.iapImage !== image) {
+              clearIapFile();
+              app.iapLogs = [];
+              app.iapImage = image;
+            }
+            app.iapCheck = image ? "crc16" : "auto";
+            showIapTarget();
             /* 进入升级页面时终止普通电芯批次，防止后续编号继续发送。 */
             if (app.pendingCellRead || app.pendingCellWrite || app.cellInfoWriteBatch) {
               app.pendingCellInfo = true;
-              cancelCellInfoTransactions("已结束电芯操作并进入更新程序界面");
+              cancelCellInfoTransactions("已结束电芯操作并进入更新界面");
             }
             app.dev = false;
             stopPoll();
@@ -5391,6 +5649,7 @@
             clearIapWaiters();
             stopIapDownload();
             app.dev = backToDev;
+            if (app.iapImage) renderLogs();
             if (backToDev) openCmd();
             else startPoll();
             toast(backToDev ? "已返回开发者模式" : "已返回数据界面");
@@ -5423,7 +5682,8 @@
           if (dir === "发送") app.tx += cp.length;
           else app.rx += cp.length;
           renderCounter();
-          renderLogs();
+          /* 传输资源时延后渲染隐藏的透传日志，避免重复格式化数百条数据包。 */
+          if (!app.iap || !app.iapImage) renderLogs();
         }
         function clearRxFrameTimer() {
           if (!app.rxFrameTimer) return;
@@ -6878,7 +7138,10 @@
                 const c =
                   value instanceof Uint8Array ? value : new Uint8Array(value);
                 pushRxFrameChunk(c);
+                /* 文件流阶段的资源命令应答只用于分帧，禁止改变控制面板或满足查询。 */
+                const imageStream = app.iapTransfer?.active && app.iapTransfer.image;
                 feedXmodemControl(c);
+                if (imageStream) continue;
                 if (app.iap) feedIap(c);
                 else feedData(c);
               }
@@ -6925,6 +7188,7 @@
           finishSerialWake(app.pendingSerialWake, false);
           /* 切换串口或重新打开失败时，也要释放整批电芯操作。 */
           if (app.pendingCellRead || app.pendingCellWrite || app.cellInfoWriteBatch) cancelCellInfoTransactions("串口连接已变更，请重新读取电芯信息");
+          app.iapImageInfo = null;
           stopIapAckPoll();
           stopIapOptionPoll();
           clearIapWaiters();
@@ -7344,7 +7608,7 @@
           }
         }
         function titleTap() {
-          if (app.dev) return;
+          if (app.dev || app.iap) return;
           const n = Date.now();
           app.tapCount = n - app.lastTap <= DEV_TAP_MS ? app.tapCount + 1 : 1;
           app.lastTap = n;
@@ -7974,6 +8238,20 @@
             app.testVal = el.setTestValueInput.value;
           };
           el.openIapBtn.onclick = () => iapMode(true);
+          /* 资源使用独立的启动命令和结果查询，复用四种文件传输协议。 */
+          el.openImageIapBtn.onclick = () => iapMode(true, true, true);
+          /* 重新查询严格避开文件流和取消清理阶段。 */
+          el.iapImageQueryBtn.onclick = () => {
+            if (app.iap && app.iapImage && !app.iapBusy && !app.iapCanceling) startIapAckPoll();
+          };
+          /* 取消后重新查询状态，受损资源可由同一入口重传。 */
+          el.iapImageCancelBtn.onclick = async () => {
+            if (!app.iap || !app.iapImage || !app.iapBusy || app.iapCanceling) return;
+            await stopIapDownload();
+            if (!app.iap || !app.iapImage || app.iapBusy || !app.isConnected) return;
+            app.iapDownloadState = "已取消，请核对设备状态";
+            startIapAckPoll();
+          };
           el.iapBackDataBtn.onclick = () => iapMode(false, false);
           el.iapBackDevBtn.onclick = () => iapMode(false, true);
           el.iapProtocolSelect.onchange = () => {
